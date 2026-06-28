@@ -14,11 +14,16 @@ enum layers {
   WN_LAUNCHER,
   WN_SCRATCHPAD,
   WN_SWITCHER,
+  MINECRAFT,
 };
 
 enum custom_keycodes {
   MACRO_0X = WN_SAFE_RANGE,
-  TG_WN,  // toggle WINDOWNAV on keypress (not release)
+  TG_WN,    // toggle WINDOWNAV on keypress (not release)
+  MC_ENTER, // from WINDOWNAV: leave nav, enter MINECRAFT
+  MC_EXIT,  // from MINECRAFT: return to BASE
+  MC_CHAT,  // send T, then drop to BASE until esc/enter (chat)
+  MC_CMD,   // send [, then drop to BASE until esc/enter (command)
 };
 
 const uint16_t PROGMEM ALWAYS_CTRL_KEYS[] = {
@@ -219,8 +224,8 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [WINDOWNAV] = LAYOUT_moonlander(
         // left top: NKRO-on (secret; NKRO already default-on, so effectively a noop)
         NK_ON, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO,
-        // right top
-        KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO,
+        // right top: _ _ _ _ _ _ minecraft
+        KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, MC_ENTER,
 
         // left upper: _ _ _ _ p _ _
         KC_NO, KC_NO, KC_NO, KC_NO, WN_KEY_SCOPE_PANE, KC_NO, KC_NO,
@@ -390,6 +395,44 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         KC_NO, KC_NO, WN_SWITCHER_EXIT,
         // right thumb: back fwd confirm
         WN_SWITCHER_BACK, WN_SWITCHER_FORWARD, WN_SWITCHER_CONFIRM
+    ),
+    // Minecraft mode: WASD movement etc. Enter from WINDOWNAV top-right
+    // (MC_ENTER); leave via the same key (MC_EXIT) back to BASE. Unbound
+    // keys are KC_NO so stray inputs don't reach the game during play.
+    [MINECRAFT] = LAYOUT_moonlander(
+        // left top
+        KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO,
+        // right top: _ _ _ _ _ _ exit-minecraft
+        KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, MC_EXIT,
+
+        // left upper: esc(tab) _ q(,) w(.) e(p) r(y) chat(nav)
+        KC_ESCAPE, KC_NO, KC_Q, KC_W, KC_E, KC_R, MC_CHAT,
+        // right upper: _ _ _ _ _ _ cmd(/)
+        KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, MC_CMD,
+
+        // left home: ctrl(esc/ctrl) _ a(o) s(e) d(u) f(i) g(num)
+        KC_LCTL, KC_NO, KC_A, KC_S, KC_D, KC_F, KC_G,
+        // right home
+        KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO,
+
+        // left lower: _ shift(;) _ _ _ _
+        KC_NO, KC_LSFT, KC_NO, KC_NO, KC_NO, KC_NO,
+        // right lower
+        KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO,
+
+        // left bottom
+        KC_NO, KC_NO, KC_NO, KC_NO, KC_NO,
+        // left red
+        KC_NO,
+        // right red
+        KC_NO,
+        // right bottom
+        KC_NO, KC_NO, KC_NO, KC_NO, KC_NO,
+
+        // left thumb: space(space) _ _
+        KC_SPACE, KC_NO, KC_NO,
+        // right thumb
+        KC_NO, KC_NO, KC_NO
     ),
 };
 
@@ -763,6 +806,14 @@ bool rgb_matrix_indicators_user(void) {
     set_layer_color(WINDOWNAV);
     wn_set_leds();  // override scope keys with active/inactive colors
     break;
+  case MINECRAFT: {
+    // Flood the board green so the mode is unmistakable.
+    float f = (float)rgb_matrix_config.hsv.v / UINT8_MAX;
+    for (uint8_t i = 0; i < RGB_MATRIX_LED_COUNT; i++) {
+      rgb_matrix_set_color(i, 0, f * 0xFF, 0);
+    }
+    break;
+  }
   default:
     if (rgb_matrix_get_flags() == LED_FLAG_NONE)
       rgb_matrix_set_color_all(0, 0, 0);
@@ -775,6 +826,47 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
   if (keycode >= WN_KEY_LEFT && keycode < WN_SAFE_RANGE) {
     return wn_process_record(keycode, record);
   }
+
+  // ── Minecraft mode ─────────────────────────────────────────────────────────
+  // MC_CHAT/MC_CMD send their char then "suspend" the mode: MINECRAFT turns off
+  // (revealing BASE) so chat/command text types normally. While suspended
+  // (mc_chat_pending), the next esc-tap or enter re-enters MINECRAFT.
+  static bool mc_chat_pending = false;
+  switch (keycode) {
+  case MC_ENTER:
+    if (record->event.pressed) {
+      layer_off(WINDOWNAV);
+      layer_on(MINECRAFT);
+    }
+    return false;
+  case MC_EXIT:
+    if (record->event.pressed) {
+      mc_chat_pending = false;
+      layer_off(MINECRAFT);
+    }
+    return false;
+  case MC_CHAT:
+  case MC_CMD:
+    if (record->event.pressed) {
+      tap_code(keycode == MC_CHAT ? KC_T : KC_LBRC);
+    } else {
+      // Suspend on release so this key is fully consumed here, rather than
+      // falling through to whatever BASE has at this position on release.
+      layer_off(MINECRAFT);
+      mc_chat_pending = true;
+    }
+    return false;
+  }
+  if (mc_chat_pending && !record->event.pressed) {
+    bool is_enter = (keycode == KC_ENTER);
+    bool is_esc_tap = (keycode == MT(MOD_LCTL, KC_ESCAPE) && record->tap.count > 0);
+    if (is_enter || is_esc_tap) {
+      mc_chat_pending = false;
+      layer_on(MINECRAFT);
+      // fall through: the esc/enter keystroke still reaches the host normally
+    }
+  }
+
   if (keycode == TG_WN && record->event.pressed) {
     layer_invert(WINDOWNAV);
     return false;
