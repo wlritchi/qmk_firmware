@@ -30,12 +30,6 @@ const uint16_t PROGMEM ALWAYS_CTRL_KEYS[] = {
     KC_D,
     0,
 };
-const uint16_t PROGMEM CTRL_CMD_KEYS[] = {
-    0,
-};
-const uint16_t PROGMEM CMD_CTRL_KEYS[] = {
-    0,
-};
 
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [BASE] = LAYOUT_moonlander(
@@ -887,8 +881,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
   }
   uint8_t unset_mods = 0;
   uint8_t force_mods = 0;
-  bool raw_hit_before = false;
-  bool raw_hit_after = false;
   bool override_keycode = false;
   if (detected_host_os() == OS_MACOS || detected_host_os() == OS_IOS) {
     if (get_mods() & MOD_MASK_CTRL) {
@@ -903,18 +895,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
           if (keycode == ALWAYS_CTRL_KEYS[i]) {
             unset_mods = 0;
             force_mods = 0;
-            break;
-          }
-        }
-        for (uint16_t i = 0; CTRL_CMD_KEYS[i] != 0; i++) {
-          if (keycode == CTRL_CMD_KEYS[i]) {
-            raw_hit_before = true;
-            break;
-          }
-        }
-        for (uint16_t i = 0; CMD_CTRL_KEYS[i] != 0; i++) {
-          if (keycode == CMD_CTRL_KEYS[i]) {
-            raw_hit_after = true;
             break;
           }
         }
@@ -934,19 +914,11 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     break;
   }
   if (unset_mods || force_mods || override_keycode) {
-    if (raw_hit_before) {
-      register_code(keycode);
-      unregister_code(keycode);
-    }
     uint8_t real_mods = get_mods();
     set_mods((real_mods & ~unset_mods) | force_mods);
     register_code(keycode);
     unregister_code(keycode);
     set_mods(real_mods);
-    if (raw_hit_after) {
-      register_code(keycode);
-      unregister_code(keycode);
-    }
     return false;
   }
   return true;
