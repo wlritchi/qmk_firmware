@@ -31,7 +31,6 @@ const uint16_t PROGMEM ALWAYS_CTRL_KEYS[] = {
     0,
 };
 const uint16_t PROGMEM CTRL_CMD_KEYS[] = {
-    KC_C,
     0,
 };
 const uint16_t PROGMEM CMD_CTRL_KEYS[] = {
@@ -899,7 +898,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         && (keycode < QK_LAYER_TAP || keycode > QK_LAYER_TAP_MAX)
       ) {
         unset_mods |= MOD_MASK_CTRL;
-        force_mods |= MOD_MASK_GUI;
+        force_mods |= MOD_BIT(KC_RGUI);
         for (uint16_t i = 0; ALWAYS_CTRL_KEYS[i] != 0; i++) {
           if (keycode == ALWAYS_CTRL_KEYS[i]) {
             unset_mods = 0;
