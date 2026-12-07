@@ -26,11 +26,6 @@ enum custom_keycodes {
   MC_CMD,   // send [, then drop to BASE until esc/enter (command)
 };
 
-const uint16_t PROGMEM ALWAYS_CTRL_KEYS[] = {
-    KC_D,
-    0,
-};
-
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [BASE] = LAYOUT_moonlander(
         // left top: $ & [ { ( + =
@@ -891,13 +886,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
       ) {
         unset_mods |= MOD_MASK_CTRL;
         force_mods |= MOD_BIT(KC_RGUI);
-        for (uint16_t i = 0; ALWAYS_CTRL_KEYS[i] != 0; i++) {
-          if (keycode == ALWAYS_CTRL_KEYS[i]) {
-            unset_mods = 0;
-            force_mods = 0;
-            break;
-          }
-        }
       }
     }
   }
